@@ -140,7 +140,10 @@ const CommunityScreen = ({
   }, [clubId, isJoined, joinedClubs]);
   
   const clubPosts = posts.filter(p => p.clubId === clubId || p.clubId?._id === clubId);
-  const clubEvents = events.filter(e => e.clubId === clubId || e.clubId?._id === clubId);
+  const clubEvents = events
+    .filter(e => e.clubId === clubId || e.clubId?._id === clubId)
+    .slice()
+    .sort((a, b) => `${b.date} ${b.time || ''}`.localeCompare(`${a.date} ${a.time || ''}`));
 
   const tabs = ['posts', 'announcements', 'members', 'media', 'threads'];
   const lockedTabs = ['members', 'media', 'threads'];

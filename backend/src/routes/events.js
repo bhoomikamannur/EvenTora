@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   getAllEvents,
+  checkEventConflicts,
   getEventById,
   createEvent,
   updateEvent,
@@ -10,6 +11,8 @@ const {
   cancelRSVP
 } = require('../controllers/eventController');
 const { protect, adminOnly } = require('../middleware/auth');
+
+router.get('/conflicts', protect, adminOnly, checkEventConflicts);
 
 router.route('/')
   .get(getAllEvents)

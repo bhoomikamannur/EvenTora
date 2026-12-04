@@ -102,6 +102,7 @@ const ApiService = {
 
   // EVENTS
   getEvents: (params) => api.get('/events', { params }),
+  checkEventConflicts: (params) => api.get('/events/conflicts', { params }),
   getEvent: (id) => api.get(`/events/${id}`),
   createEvent: (data) => api.post('/events', data),
   updateEvent: (id, data) => api.put(`/events/${id}`, data),

@@ -34,9 +34,10 @@ export const useEvents = (clubId = null) => {
       setEvents([...events, eventData]);
       return { success: true, data: eventData };
     } catch (err) {
-      return { 
-        success: false, 
-        error: err.response?.data?.message || 'Failed to create event' 
+      return {
+        success: false,
+        error: err.response?.data?.message || 'Failed to create event',
+        conflicts: err.response?.data?.details?.conflicts || []
       };
     }
   };

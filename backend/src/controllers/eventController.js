@@ -6,6 +6,48 @@ const validators = require('../utils/validators');
 const ApiResponse = require('../utils/apiResponse');
 const { getIO } = require('../config/socket');
 
+const EVENT_CONFLICT_WINDOW_MINUTES = 5 * 60;
+
+const findEventConflicts = async ({ date, time, excludeEventId = null }) => {
+  const targetMinutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const query = { date };
+  if (excludeEventId) query._id = { $ne: excludeEventId };
+
+  const sameDayEvents = await Event.find(query).populate('clubId', 'name');
+  return sameDayEvents
+    .map((event) => {
+      const eventMinutes = Number(event.time.slice(0, 2)) * 60 + Number(event.time.slice(3, 5));
+      return { event, differenceMinutes: Math.abs(eventMinutes - targetMinutes) };
+    })
+    .filter(({ differenceMinutes }) => differenceMinutes <= EVENT_CONFLICT_WINDOW_MINUTES)
+    .sort((a, b) => a.differenceMinutes - b.differenceMinutes)
+    .map(({ event, differenceMinutes }) => ({
+      _id: event._id,
+      title: event.title,
+      date: event.date,
+      time: event.time,
+      venue: event.venue,
+      clubName: event.clubId?.name || 'Unknown club',
+      differenceMinutes
+    }));
+};
+
+// @desc Check global event scheduling conflicts (all clubs)
+// @route GET /api/events/conflicts?date=YYYY-MM-DD&time=HH:MM
+// @access Private/Admin
+exports.checkEventConflicts = async (req, res, next) => {
+  try {
+    const { date, time } = req.query;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !time || !/^\d{2}:\d{2}$/.test(time)) {
+      return ApiResponse.badRequest(res, 'A valid date (YYYY-MM-DD) and time (HH:MM) are required');
+    }
+    const conflicts = await findEventConflicts({ date, time });
+    return ApiResponse.success(res, { conflicts, windowHours: 5 }, 'Event conflicts checked');
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get all events
 // @route   GET /api/events
 // @access  Public
@@ -128,6 +170,17 @@ exports.createEvent = async (req, res, next) => {
 
     if (venue.trim().length < 2 || venue.trim().length > 200) {
       return ApiResponse.badRequest(res, 'Venue must be between 2 and 200 characters');
+    }
+
+    // Global check across every club. Admins may explicitly override after seeing the warning.
+    const conflicts = await findEventConflicts({ date, time });
+    if (conflicts.length && req.body.confirmConflict !== true) {
+      return ApiResponse.error(
+        res,
+        'This event is within 5 hours of another event scheduled on the same day.',
+        HTTP_STATUS.CONFLICT,
+        { conflicts, windowHours: 5 }
+      );
     }
 
     const event = await Event.create({
