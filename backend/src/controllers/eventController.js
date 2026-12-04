@@ -291,6 +291,14 @@ exports.deleteEvent = async (req, res, next) => {
     }
 
     await Event.findByIdAndDelete(id);
+
+    // Notify every connected client so event-derived notifications disappear
+    // immediately, including for users who did not perform the deletion.
+    try {
+      getIO().emit('resource-deleted', { resourceType: 'event', resourceId: id, clubId: event.clubId.toString() });
+    } catch (socketError) {
+      console.warn('Socket notification for deleted event was not sent:', socketError.message);
+    }
     
     return ApiResponse.success(res, {}, ERROR_MESSAGES.OPERATIONS.DELETE_SUCCESS);
   } catch (error) {

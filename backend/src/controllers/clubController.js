@@ -6,6 +6,7 @@ const Thread = require('../models/Thread');
 const { ERROR_MESSAGES, HTTP_STATUS } = require('../utils/constants');
 const validators = require('../utils/validators');
 const ApiResponse = require('../utils/apiResponse');
+const { getIO } = require('../config/socket');
 
 // @desc    Get all clubs
 // @route   GET /api/clubs
@@ -280,6 +281,13 @@ exports.deleteClub = async (req, res, next) => {
         { $pull: { joinedClubs: id } }
       )
     ]);
+
+    // A club deletion also invalidates all notifications belonging to it.
+    try {
+      getIO().emit('resource-deleted', { resourceType: 'club', resourceId: id, clubId: id });
+    } catch (socketError) {
+      console.warn('Socket notification for deleted club was not sent:', socketError.message);
+    }
     
     return ApiResponse.success(res, {}, ERROR_MESSAGES.OPERATIONS.DELETE_SUCCESS);
   } catch (error) {

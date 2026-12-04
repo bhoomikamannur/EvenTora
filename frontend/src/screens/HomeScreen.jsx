@@ -45,7 +45,18 @@ const HomeScreen = ({
         <h3 className="font-display font-semibold text-ink mb-3">📢 Recent Announcements</h3>
         <div className="space-y-3">
           {events
-            .filter(e => !e.isAcademic)
+            .filter(e => {
+              if (e.isAcademic || !e.date) return false;
+              // Keep today's events visible until the local calendar day ends.
+              const today = new Date();
+              const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+              return e.date >= localToday;
+            })
+            .sort((a, b) => {
+              const dateTimeA = `${a.date}T${a.time || '00:00'}`;
+              const dateTimeB = `${b.date}T${b.time || '00:00'}`;
+              return dateTimeA.localeCompare(dateTimeB);
+            })
             .slice(0, 3)
             .map(event => {
               // Extract clubId - could be string or object

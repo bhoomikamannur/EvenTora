@@ -33,7 +33,7 @@ const AppContent = () => {
   // Use custom hooks
   const { posts, loading: postsLoading, createPost, updatePost, deletePost, likePost, refetch: refetchPosts } = usePosts();
   const { events, loading: eventsLoading, createEvent, updateEvent, deleteEvent, rsvpEvent, cancelRsvpEvent, applyRsvpBroadcast, refetch: refetchEvents } = useEvents();
-  const { clubs, loading: clubsLoading, joinClub, leaveClub, createClub, updateClub, deleteClub } = useClubs();
+  const { clubs, loading: clubsLoading, joinClub, leaveClub, createClub, updateClub, deleteClub, refetch: refetchClubs } = useClubs();
 
   // Load user data on mount
   useEffect(() => {
@@ -54,8 +54,22 @@ const AppContent = () => {
       applyRsvpBroadcast(eventId, rsvps);
     });
 
+    // Deletions performed by another admin must immediately remove the
+    // corresponding item from local feeds (and therefore notifications).
+    const handleResourceDeleted = ({ resourceType, resourceId, clubId }) => {
+      if (resourceType === 'event' || resourceType === 'club') refetchEvents();
+      if (resourceType === 'post' || resourceType === 'club') refetchPosts();
+      if (resourceType === 'club') {
+        refetchClubs();
+        setJoinedClubs(prev => prev.filter(id => String(id?._id || id) !== String(clubId || resourceId)));
+      }
+      setSeenNotifications(prev => prev.filter(id => id !== String(resourceId)));
+    };
+    socket.on('resource-deleted', handleResourceDeleted);
+
     return () => {
       socket.off('rsvp-updated');
+      socket.off('resource-deleted', handleResourceDeleted);
       socket.disconnect();
     };
   }, [isAuthenticated]);
@@ -274,7 +288,7 @@ const AppContent = () => {
     // Filter posts from joined clubs
     posts.forEach(post => {
       const postClubId = typeof post.clubId === 'string' ? post.clubId : post.clubId?._id;
-      if (joinedClubIds.includes(postClubId) && !seenNotifications.includes(post._id)) {
+      if (joinedClubIds.includes(postClubId) && !seenNotifications.includes(String(post._id))) {
         const club = clubs.find(c => {
           const cId = typeof c._id === 'string' ? c._id : c._id?.toString();
           return cId === postClubId;
@@ -298,7 +312,7 @@ const AppContent = () => {
     // Filter events/announcements from joined clubs
     events.forEach(event => {
       const eventClubId = typeof event.clubId === 'string' ? event.clubId : event.clubId?._id;
-      if (joinedClubIds.includes(eventClubId) && !seenNotifications.includes(event._id)) {
+      if (joinedClubIds.includes(eventClubId) && !seenNotifications.includes(String(event._id))) {
         const club = clubs.find(c => {
           const cId = typeof c._id === 'string' ? c._id : c._id?.toString();
           return cId === eventClubId;
@@ -334,7 +348,7 @@ const AppContent = () => {
     });
     
     // Mark as seen
-    setSeenNotifications(prev => [...prev, notification.resourceId]);
+    setSeenNotifications(prev => [...new Set([...prev, String(notification.resourceId)])]);
   };
   if (showSplash) {
     return <SplashScreen onComplete={() => setShowSplash(false)} />;

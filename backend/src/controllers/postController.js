@@ -4,6 +4,7 @@ const Club = require('../models/Club');
 const { ERROR_MESSAGES, HTTP_STATUS } = require('../utils/constants');
 const validators = require('../utils/validators');
 const ApiResponse = require('../utils/apiResponse');
+const { getIO } = require('../config/socket');
 
 // @desc    Get all posts
 // @route   GET /api/posts
@@ -241,6 +242,13 @@ exports.deletePost = async (req, res, next) => {
     }
 
     await Post.findByIdAndDelete(id);
+
+    // Keep notification feeds on all connected clients in sync with deletion.
+    try {
+      getIO().emit('resource-deleted', { resourceType: 'post', resourceId: id, clubId: post.clubId.toString() });
+    } catch (socketError) {
+      console.warn('Socket notification for deleted post was not sent:', socketError.message);
+    }
     
     return ApiResponse.success(res, {}, ERROR_MESSAGES.OPERATIONS.DELETE_SUCCESS);
   } catch (error) {
